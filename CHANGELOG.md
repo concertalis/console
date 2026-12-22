@@ -18,8 +18,13 @@ to [Semantic Versioning](https://semver.org/).
   generation for bash, zsh and fish (`Complete`, `WriteCompletion`).
 - Runnable examples for the primary entry points and reusable conformance
   helpers in `conformance/` for tree validation and versioned JSON envelopes.
-  The module stays on the standard library with no framework distribution
-  dependency.
+  The root and conformance packages stay on the standard library with no
+  framework distribution dependency.
+- Intelligence graph descriptors in `descriptor/`: each declared command path
+  exports a `handler` node, each flag exports a `dto` node, and an `accepts` edge
+  joins them. The document is byte-stable and carries schema version, source
+  span, module version, revision and `declared` evidence. The optional
+  subpackage depends only on `contracts`.
 
 ### Fixed
 
