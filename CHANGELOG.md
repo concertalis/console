@@ -12,6 +12,10 @@ to [Semantic Versioning](https://semver.org/).
   into `Request`, context-aware `Run`, and stable error-class exit code mapping
   (`ExitCodeFor`, `CommandError`, `ErrorClass`). The ADR 0001 surface stays
   unchanged and `internal/probe` still compiles it.
+- Versioned text and JSON renderers (`RenderText`, `RenderJSON`, `Envelope`
+  with `schema_version`), writer-injected diagnostics, refusal of destructive
+  commands without authorization in machine mode, and shell completion
+  generation for bash, zsh and fish (`Complete`, `WriteCompletion`).
 
 ## [0.1.0] - 2026-12-03
 

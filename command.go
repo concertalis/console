@@ -5,6 +5,7 @@ import (
 	"encoding"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -618,9 +619,14 @@ func (c TypedCommand) Parse(argv []string, mode Mode, authorized bool) (Invocati
 }
 
 // RunOptions configures Run.
+//
+//nolint:govet // fieldalignment: options read in declaration order.
 type RunOptions struct {
 	Mode       Mode
 	Authorized bool
+	Format     Format
+	Stdout     io.Writer
+	Stderr     io.Writer
 }
 
 // Result is the outcome of running one typed command.
@@ -642,10 +648,15 @@ func (r Result) OK() bool {
 	return r.ExitCode == ExitOK
 }
 
-// Run parses argv, checks the invocation, runs the resolved handler and maps
-// its outcome to a stable exit code. The handler receives ctx; cancelling ctx
-// stops the wait for a running handler even if it does not observe ctx itself.
+// Run parses argv, checks the invocation, runs the resolved handler, maps its
+// outcome to a stable exit code and renders the result to opts.Stdout and
+// opts.Stderr. The handler receives ctx; cancelling ctx stops the wait for a
+// running handler even if it does not observe ctx itself.
 func Run(ctx context.Context, root TypedCommand, argv []string, opts RunOptions) Result {
+	return renderResult(opts, execute(ctx, root, argv, opts))
+}
+
+func execute(ctx context.Context, root TypedCommand, argv []string, opts RunOptions) Result {
 	result := Result{ExitCode: ExitFailure}
 	if err := ctx.Err(); err != nil {
 		result.Err = err
