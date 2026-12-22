@@ -41,6 +41,12 @@ func (m Mode) String() string {
 }
 
 // Flag declares one option of a command.
+//
+// Boolean marks a flag whose values are booleans, so an explicit false value
+// and a false default are not destructive actions. ZeroDefault marks a typed
+// option whose default is the zero value of its type. A raw Flag leaves both
+// false and follows the v0.1.0 rules: any supplied value and any non-empty
+// default are active.
 type Flag struct {
 	Name            string
 	Usage           string
@@ -48,6 +54,8 @@ type Flag struct {
 	Required        bool
 	Destructive     bool
 	InteractiveOnly bool
+	Boolean         bool
+	ZeroDefault     bool
 }
 
 // Command declares one command and its subcommands.
@@ -264,7 +272,7 @@ func Check(root Command, request Request) (ExitCode, Problems) {
 				Detail:  "machine mode cannot prompt for " + command.Name,
 			})
 		}
-		if flag.Destructive && !request.Authorized && flagValueActive(request.Values[name]) {
+		if flag.Destructive && !request.Authorized && flagValueActive(flag, request.Values[name]) {
 			problems = append(problems, Problem{
 				Kind:    Unauthorized,
 				Subject: name,
@@ -274,7 +282,7 @@ func Check(root Command, request Request) (ExitCode, Problems) {
 	}
 	for _, flag := range command.Flags {
 		if _, provided := request.Values[flag.Name]; !provided {
-			if flag.Destructive && !request.Authorized && flagDefaultActive(flag.Default) {
+			if flag.Destructive && !request.Authorized && flagDefaultActive(flag) {
 				problems = append(problems, Problem{
 					Kind:    Unauthorized,
 					Subject: flag.Name,
@@ -295,9 +303,13 @@ func Check(root Command, request Request) (ExitCode, Problems) {
 }
 
 // flagValueActive reports whether an explicitly supplied value activates a
-// flag. A bare flag carries the empty string and is active; a boolean that
-// parses as false is not an active destructive action.
-func flagValueActive(raw string) bool {
+// flag. A bare flag carries the empty string and is active. Only a flag that
+// declares itself boolean treats a false value as harmless; any other supplied
+// value is active, whatever its text.
+func flagValueActive(flag Flag, raw string) bool {
+	if !flag.Boolean {
+		return true
+	}
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return true
@@ -309,19 +321,26 @@ func flagValueActive(raw string) bool {
 	return active
 }
 
-// flagDefaultActive reports whether a declared default activates a flag. An
-// empty default leaves the flag off, a default that parses as false does not
-// activate it, and any other default activates it.
-func flagDefaultActive(def string) bool {
-	trimmed := strings.TrimSpace(def)
+// flagDefaultActive reports whether a declared default activates a flag. A
+// typed option whose default is the zero value of its type is inactive. A
+// boolean flag parses its default as a boolean, with an empty default off. Any
+// other flag is active when its default is non-empty.
+func flagDefaultActive(flag Flag) bool {
+	if flag.ZeroDefault {
+		return false
+	}
+	trimmed := strings.TrimSpace(flag.Default)
 	if trimmed == "" {
 		return false
 	}
-	active, err := strconv.ParseBool(trimmed)
-	if err != nil {
-		return true
+	if flag.Boolean {
+		active, err := strconv.ParseBool(trimmed)
+		if err != nil {
+			return true
+		}
+		return active
 	}
-	return active
+	return true
 }
 
 func sortProblems(problems Problems) {

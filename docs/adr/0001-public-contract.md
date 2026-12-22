@@ -275,11 +275,22 @@ authorization without argv.
 
 A destructive flag needs explicit authorization in every mode. `Check` requires
 it for a flag the invocation supplies with an active value, and also for a
-declared destructive flag whose `Default` is active (`"true"`, or a typed option
-such as `Option[bool]{Default: true, Destructive: true}`) even when the
-invocation omits it. An explicitly supplied boolean false, and a default that
-parses as false, are not active destructive actions and require no
-authorization.
+declared destructive flag whose default is active even when the invocation omits
+it.
+
+Only a real boolean gets the "false is harmless" rule. `Flag` carries two
+additive fields for this: `Boolean` says the flag's values are booleans, and
+`ZeroDefault` says a typed option's default is the zero value of its type.
+`Option[T]` sets `Boolean` only when `T` is `bool` and `Parse` is nil, because a
+custom parser can give `false` any meaning; it sets `ZeroDefault` from `T`'s zero
+value rather than its formatted text, so a zero `time.Duration` default (`"0s"`)
+is inactive. A raw `Flag` that leaves `Boolean` false follows the v0.1.0 rule:
+any supplied value, including `f`, `0` or `false`, is active, and an omitted
+flag is active when its `Default` is non-empty. A flag that declares itself
+boolean follows `strconv.ParseBool`: `false`, `0`, `f` and `FALSE` are inactive
+and are allowed without authorization, while a bare flag, `true` or an
+unparseable value is active. For an omitted typed option, the zero value of its
+type is inactive and a non-zero default is active.
 
 #### Rendered output
 

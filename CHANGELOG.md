@@ -29,9 +29,12 @@ to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - `Check` now requires authorization for destructive flags whose declared value
-  is active by default, even when the invocation does not mention them. An
-  explicitly supplied boolean false is no longer treated as an active
-  destructive action.
+  is active by default, even when the invocation does not mention them. The
+  boolean rules no longer leak to non-boolean options: only a `Flag` declared
+  boolean (as `Option[bool]` without a custom `Parse` does) treats an explicit
+  false value as harmless, and a typed option's zero default is inactive
+  regardless of how it is formatted. A raw non-boolean flag still needs
+  authorization for any supplied value and any non-empty default.
 
 ## [0.1.0] - 2026-12-03
 

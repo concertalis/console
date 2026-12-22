@@ -3,67 +3,230 @@ package console
 import (
 	"context"
 	"testing"
+	"time"
 )
 
-func TestCheckDefaultActiveDestructiveFlagRequiresAuthorization(t *testing.T) {
+func TestCheckRawFlagAuthorizationRules(t *testing.T) {
 	t.Parallel()
 
-	root := Command{
+	// A raw non-boolean flag never declares itself boolean, so any supplied
+	// value is active and any non-empty default is active.
+	nonBool := Command{
 		Name:  "purge",
-		Flags: []Flag{{Name: "force", Destructive: true, Default: "true"}},
+		Flags: []Flag{{Name: "force", Destructive: true}},
 	}
-
-	code, problems := Check(root, Request{Mode: Machine})
-	if code != ExitUnauthorized {
-		t.Fatalf("without authorization: got %v, want %v", code, ExitUnauthorized)
+	for _, value := range []string{"", "false", "0", "f", "true", "x"} {
+		code, problems := Check(nonBool, Request{Mode: Machine, Values: map[string]string{"force": value}})
+		if code != ExitUnauthorized || len(problems) != 1 || problems[0].Kind != Unauthorized {
+			t.Errorf("raw non-boolean supplied %q: got %v %v, want unauthorized", value, code, problems)
+		}
 	}
-	if len(problems) != 1 || problems[0].Kind != Unauthorized || problems[0].Subject != "force" {
-		t.Fatalf("without authorization: got problems %v, want one unauthorized for force", problems)
-	}
-
-	code, problems = Check(root, Request{Mode: Machine, Authorized: true})
+	code, problems := Check(nonBool, Request{Mode: Machine})
 	if code != ExitOK || problems != nil {
-		t.Errorf("with authorization: got %v %v, want ok", code, problems)
+		t.Errorf("raw non-boolean empty default omitted: got %v %v, want ok", code, problems)
 	}
-
-	code, problems = Check(root, Request{Mode: Machine, Values: map[string]string{"force": "false"}})
-	if code != ExitOK || problems != nil {
-		t.Errorf("explicit false: got %v %v, want ok", code, problems)
-	}
-
-	code, problems = Check(root, Request{Mode: Machine, Values: map[string]string{"force": "true"}})
-	if code != ExitUnauthorized || len(problems) != 1 || problems[0].Kind != Unauthorized {
-		t.Errorf("explicit true without authorization: got %v %v, want unauthorized", code, problems)
-	}
-
-	code, problems = Check(root, Request{Mode: Machine, Values: map[string]string{"force": ""}})
-	if code != ExitUnauthorized || len(problems) != 1 || problems[0].Kind != Unauthorized {
-		t.Errorf("bare flag without authorization: got %v %v, want unauthorized", code, problems)
-	}
-}
-
-func TestCheckFalseDefaultDestructiveFlagNeedsNoAuthorization(t *testing.T) {
-	t.Parallel()
-
-	for _, def := range []string{"", "false", "False", "0"} {
+	for _, def := range []string{"false", "0", "f", "true", "x"} {
 		root := Command{
 			Name:  "purge",
 			Flags: []Flag{{Name: "force", Destructive: true, Default: def}},
 		}
-		code, problems := Check(root, Request{Mode: Machine})
-		if code != ExitOK || problems != nil {
-			t.Errorf("default %q: got %v %v, want ok", def, code, problems)
+		gotCode, gotProblems := Check(root, Request{Mode: Machine})
+		if gotCode != ExitUnauthorized || len(gotProblems) != 1 || gotProblems[0].Kind != Unauthorized {
+			t.Errorf("raw non-boolean default %q omitted: got %v %v, want unauthorized", def, gotCode, gotProblems)
 		}
 	}
 
-	explicit := Command{Name: "purge", Flags: []Flag{{Name: "force", Destructive: true}}}
-	code, problems := Check(explicit, Request{Mode: Machine, Values: map[string]string{"force": "false"}})
-	if code != ExitOK || problems != nil {
-		t.Errorf("explicit false without default: got %v %v, want ok", code, problems)
+	// A raw flag that declares itself boolean follows the boolean rules.
+	boolFlag := Command{
+		Name:  "purge",
+		Flags: []Flag{{Name: "force", Destructive: true, Boolean: true}},
 	}
-	code, problems = Check(explicit, Request{Mode: Machine, Values: map[string]string{"force": "yes"}})
-	if code != ExitUnauthorized || len(problems) != 1 || problems[0].Kind != Unauthorized {
-		t.Errorf("explicit non-boolean value: got %v %v, want unauthorized", code, problems)
+	for _, value := range []string{"", "true", "1", "t", "yes"} {
+		gotCode, gotProblems := Check(boolFlag, Request{Mode: Machine, Values: map[string]string{"force": value}})
+		if gotCode != ExitUnauthorized || len(gotProblems) != 1 || gotProblems[0].Kind != Unauthorized {
+			t.Errorf("raw boolean supplied %q: got %v %v, want unauthorized", value, gotCode, gotProblems)
+		}
+	}
+	for _, value := range []string{"false", "0", "f", "FALSE"} {
+		gotCode, gotProblems := Check(boolFlag, Request{Mode: Machine, Values: map[string]string{"force": value}})
+		if gotCode != ExitOK || gotProblems != nil {
+			t.Errorf("raw boolean supplied %q: got %v %v, want ok", value, gotCode, gotProblems)
+		}
+	}
+	code, problems = Check(boolFlag, Request{Mode: Machine})
+	if code != ExitOK || problems != nil {
+		t.Errorf("raw boolean empty default omitted: got %v %v, want ok", code, problems)
+	}
+	for _, def := range []string{"false", "0", "f", "FALSE"} {
+		root := Command{
+			Name:  "purge",
+			Flags: []Flag{{Name: "force", Destructive: true, Boolean: true, Default: def}},
+		}
+		gotCode, gotProblems := Check(root, Request{Mode: Machine})
+		if gotCode != ExitOK || gotProblems != nil {
+			t.Errorf("raw boolean default %q omitted: got %v %v, want ok", def, gotCode, gotProblems)
+		}
+	}
+	for _, def := range []string{"true", "1", "t", "TRUE"} {
+		root := Command{
+			Name:  "purge",
+			Flags: []Flag{{Name: "force", Destructive: true, Boolean: true, Default: def}},
+		}
+		gotCode, gotProblems := Check(root, Request{Mode: Machine})
+		if gotCode != ExitUnauthorized || len(gotProblems) != 1 || gotProblems[0].Kind != Unauthorized {
+			t.Errorf("raw boolean default %q omitted: got %v %v, want unauthorized", def, gotCode, gotProblems)
+		}
+	}
+}
+
+func TestTypedDestructiveAuthorizationTable(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		option  OptionDef
+		argv    []string
+		refused bool
+	}{
+		{
+			name:    "string value",
+			option:  Option[string]{Name: "drop-table", Destructive: true},
+			argv:    []string{"--drop-table", "users"},
+			refused: true,
+		},
+		{
+			name:    "string f",
+			option:  Option[string]{Name: "drop-table", Destructive: true},
+			argv:    []string{"--drop-table", "f"},
+			refused: true,
+		},
+		{
+			name:    "string zero",
+			option:  Option[string]{Name: "drop-table", Destructive: true},
+			argv:    []string{"--drop-table", "0"},
+			refused: true,
+		},
+		{
+			name:    "string false",
+			option:  Option[string]{Name: "drop-table", Destructive: true},
+			argv:    []string{"--drop-table", "false"},
+			refused: true,
+		},
+		{
+			name:    "int zero supplied",
+			option:  Option[int]{Name: "keep-backups", Destructive: true},
+			argv:    []string{"--keep-backups", "0"},
+			refused: true,
+		},
+		{
+			name:    "duration zero default omitted",
+			option:  Option[time.Duration]{Name: "grace", Destructive: true},
+			refused: false,
+		},
+		{
+			name:    "duration nonzero default omitted",
+			option:  Option[time.Duration]{Name: "grace", Destructive: true, Default: time.Second},
+			refused: true,
+		},
+		{
+			name:    "int nonzero default omitted",
+			option:  Option[int]{Name: "keep-backups", Destructive: true, Default: 3},
+			refused: true,
+		},
+		{
+			name:    "string nonzero default omitted",
+			option:  Option[string]{Name: "mode", Destructive: true, Default: "x"},
+			refused: true,
+		},
+		{
+			name:    "bool supplied bare",
+			option:  Option[bool]{Name: "drop", Destructive: true},
+			argv:    []string{"--drop"},
+			refused: true,
+		},
+		{
+			name:    "bool supplied true",
+			option:  Option[bool]{Name: "drop", Destructive: true},
+			argv:    []string{"--drop=true"},
+			refused: true,
+		},
+		{
+			name:    "bool supplied false",
+			option:  Option[bool]{Name: "drop", Destructive: true},
+			argv:    []string{"--drop=false"},
+			refused: false,
+		},
+		{
+			name:    "bool default true omitted",
+			option:  Option[bool]{Name: "drop", Destructive: true, Default: true},
+			refused: true,
+		},
+		{
+			name:    "bool default false omitted",
+			option:  Option[bool]{Name: "drop", Destructive: true, Default: false},
+			refused: false,
+		},
+		{
+			name: "custom bool parser false supplied",
+			option: Option[bool]{Name: "drop", Destructive: true, Parse: func(string) (bool, error) {
+				return false, nil
+			}},
+			argv:    []string{"--drop=false"},
+			refused: true,
+		},
+		{
+			name: "custom bool parser true default omitted",
+			option: Option[bool]{Name: "drop", Destructive: true, Default: true, Parse: func(string) (bool, error) {
+				return true, nil
+			}},
+			refused: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runs := 0
+			root := TypedCommand{
+				Name:    "db",
+				Options: []OptionDef{tc.option},
+				Handler: func(_ context.Context, _ Values) (any, error) {
+					runs++
+					return 0, nil
+				},
+			}
+
+			_, problems := root.Parse(tc.argv, Machine, false)
+			if tc.refused {
+				if problems.ExitCode() != ExitUnauthorized {
+					t.Errorf("Parse without authorization: got exit %v (%v), want %v", problems.ExitCode(), problems, ExitUnauthorized)
+				}
+			} else if len(problems) != 0 {
+				t.Errorf("Parse without authorization: got %v, want none", problems)
+			}
+
+			result := Run(context.Background(), root, tc.argv, RunOptions{Mode: Machine})
+			if tc.refused {
+				if result.ExitCode != ExitUnauthorized {
+					t.Errorf("Run without authorization: got %v (%v), want %v", result.ExitCode, result.Err, ExitUnauthorized)
+				}
+				if runs != 0 {
+					t.Errorf("Run without authorization ran the handler %d times, want 0", runs)
+				}
+			} else {
+				if result.ExitCode != ExitOK {
+					t.Errorf("Run without authorization: got %v (%v), want ok", result.ExitCode, result.Err)
+				}
+				if runs != 1 {
+					t.Errorf("Run without authorization ran the handler %d times, want 1", runs)
+				}
+			}
+
+			authorized := Run(context.Background(), root, tc.argv, RunOptions{Mode: Machine, Authorized: true})
+			if authorized.ExitCode != ExitOK {
+				t.Errorf("Run with Authorized: got %v (%v), want ok", authorized.ExitCode, authorized.Err)
+			}
+		})
 	}
 }
 

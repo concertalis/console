@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -75,7 +76,14 @@ func (o Option[T]) optionFlag() Flag {
 		Required:        o.Required,
 		Destructive:     o.Destructive,
 		InteractiveOnly: o.InteractiveOnly,
+		Boolean:         isBoolType[T]() && o.Parse == nil,
+		ZeroDefault:     isZeroDefault(o.Default),
 	}
+}
+
+func isZeroDefault[T any](value T) bool {
+	reflected := reflect.ValueOf(value)
+	return !reflected.IsValid() || reflected.IsZero()
 }
 
 func (o Option[T]) optionName() string { return o.Name }
