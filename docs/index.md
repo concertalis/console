@@ -5,9 +5,13 @@ call, where a missing value must never turn into a prompt. It declares a command
 tree once, checks an invocation against it without touching a terminal, and
 returns an exit code plus every problem it found.
 
-> **Status: v0.1.0, contract only.** The v0.1.0 surface is fixed by the
-> [public contract ADR](adr/0001-public-contract.md) and compiled in
-> `internal/probe`; no implementation ships with the release yet.
+> **Status: v0.2.0.** The public contract in
+> [ADR 0001](adr/0001-public-contract.md) is implemented: the command tree,
+> pure checking and parsing, typed commands with `Run`, stable exit-code
+> mapping, versioned text and JSON output, completion scripts, the
+> `conformance` helpers and the `descriptor` intelligence export. The additions
+> are additive; `Flag` gains `Boolean` and `ZeroDefault`, and `internal/probe`
+> still compiles the v0.1.0 surface.
 
 ## What it does
 
@@ -19,7 +23,18 @@ returns an exit code plus every problem it found.
 - **Machine mode means machine mode.** A flag that exists only to gather
   interactive input is refused in machine mode instead of prompting.
 - **Destructive work needs authorization.** A destructive flag without an
-  explicit authorization is an error, not a warning.
+  explicit authorization is an error, not a warning. Any supplied value of a
+  destructive non-boolean option needs authorization, including `false`, `f`
+  or `0`; only a boolean flag marked `Boolean` treats an explicit false value
+  as harmless. An active default needs authorization even when the option is
+  omitted, while a typed option's zero default (`ZeroDefault`) is inactive
+  regardless of formatted text.
+- **Typed commands and output.** `TypedCommand`, `Option[T]`, `Arg[T]` and
+  `Run` parse, run and render one `Result`; text and JSON envelopes carry
+  `schema_version`, and shell completion scripts are generated for bash, zsh
+  and fish.
+- **Intelligence descriptors.** `console/descriptor` exports a `handler` node
+  per command path and a `dto` node per flag, joined by `accepts` edges.
 
 ## How one request becomes one exit code
 
@@ -48,8 +63,17 @@ flowchart TD
 github.com/concertalis/console
 ```
 
-Ecosystem dependency: `contracts`. Not published yet, so v0.1.0 has no `require`
-line and the probe keeps its shapes locally.
+Requires Go 1.27 or later. `go.mod` requires
+`github.com/concertalis/contracts` v0.1.0; the root package and `conformance`
+use only the standard library, and `descriptor` is the only subpackage that
+imports `contracts`.
+
+## What v0.2.0 does not do
+
+- No CLI binary or application framework, and no global command registry.
+- No terminal prompts or TTY interaction; `Check` and `Parse` are pure.
+- No configuration-file or environment loading.
+- No shell completion execution: scripts are generated for bash, zsh and fish.
 
 ## Development
 
