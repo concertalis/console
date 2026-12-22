@@ -264,7 +264,7 @@ func Check(root Command, request Request) (ExitCode, Problems) {
 				Detail:  "machine mode cannot prompt for " + command.Name,
 			})
 		}
-		if flag.Destructive && !request.Authorized {
+		if flag.Destructive && !request.Authorized && flagValueActive(request.Values[name]) {
 			problems = append(problems, Problem{
 				Kind:    Unauthorized,
 				Subject: name,
@@ -273,11 +273,17 @@ func Check(root Command, request Request) (ExitCode, Problems) {
 		}
 	}
 	for _, flag := range command.Flags {
-		if !flag.Required {
-			continue
-		}
-		if _, ok := request.Values[flag.Name]; !ok {
-			problems = append(problems, Problem{Kind: MissingFlag, Subject: flag.Name, Detail: "required by " + command.Name})
+		if _, provided := request.Values[flag.Name]; !provided {
+			if flag.Destructive && !request.Authorized && flagDefaultActive(flag.Default) {
+				problems = append(problems, Problem{
+					Kind:    Unauthorized,
+					Subject: flag.Name,
+					Detail:  "destructive flags need an explicit authorization",
+				})
+			}
+			if flag.Required {
+				problems = append(problems, Problem{Kind: MissingFlag, Subject: flag.Name, Detail: "required by " + command.Name})
+			}
 		}
 	}
 
@@ -286,6 +292,36 @@ func Check(root Command, request Request) (ExitCode, Problems) {
 	}
 	sortProblems(problems)
 	return problems.ExitCode(), problems
+}
+
+// flagValueActive reports whether an explicitly supplied value activates a
+// flag. A bare flag carries the empty string and is active; a boolean that
+// parses as false is not an active destructive action.
+func flagValueActive(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return true
+	}
+	active, err := strconv.ParseBool(trimmed)
+	if err != nil {
+		return true
+	}
+	return active
+}
+
+// flagDefaultActive reports whether a declared default activates a flag. An
+// empty default leaves the flag off, a default that parses as false does not
+// activate it, and any other default activates it.
+func flagDefaultActive(def string) bool {
+	trimmed := strings.TrimSpace(def)
+	if trimmed == "" {
+		return false
+	}
+	active, err := strconv.ParseBool(trimmed)
+	if err != nil {
+		return true
+	}
+	return active
 }
 
 func sortProblems(problems Problems) {

@@ -21,6 +21,13 @@ to [Semantic Versioning](https://semver.org/).
   The module stays on the standard library with no framework distribution
   dependency.
 
+### Fixed
+
+- `Check` now requires authorization for destructive flags whose declared value
+  is active by default, even when the invocation does not mention them. An
+  explicitly supplied boolean false is no longer treated as an active
+  destructive action.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added
