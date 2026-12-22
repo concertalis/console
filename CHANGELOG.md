@@ -16,6 +16,10 @@ to [Semantic Versioning](https://semver.org/).
   with `schema_version`), writer-injected diagnostics, refusal of destructive
   commands without authorization in machine mode, and shell completion
   generation for bash, zsh and fish (`Complete`, `WriteCompletion`).
+- Runnable examples for the primary entry points and reusable conformance
+  helpers in `conformance/` for tree validation and versioned JSON envelopes.
+  The module stays on the standard library with no framework distribution
+  dependency.
 
 ## [0.1.0] - 2026-12-03
 
