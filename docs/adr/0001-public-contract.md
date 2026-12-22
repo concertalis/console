@@ -173,10 +173,13 @@ Not published yet, so v0.1.0 has no `require` line and no nested module.
 
 ### 8. Descriptor node kinds exported to the intelligence graph
 
-v0.1.0 exports none at runtime. A command tree is the natural source of the
-`route`-adjacent vocabulary §12.1 calls a `handler`, and the composition milestone
-will export `command`-shaped nodes as `handler` nodes with `accepts` edges for
-their flags. Nothing is exported until a file exists to export.
+v0.1.0 exports none at runtime. The composition milestone exports each declared
+command path as an intelligence `handler` node, not as an invented `command`
+node, because the twenty-six-kind vocabulary has no `command` kind. Because it
+also has no `flag` kind, each command flag becomes a `DTO` node, the closest
+existing kind for an input shape, and an `accepts` edge joins the handler to each
+flag it accepts. The `descriptor` package fixed in the amendments below
+implements that mapping. Nothing is exported until a file exists to export.
 
 ### 9. Milestone and compatibility
 
@@ -212,3 +215,130 @@ The probe compiles the sketch; its tests cover both modes, the four exit codes,
 each validation rule, each problem kind, authorization and determinism. The
 specification has no Go example for this component, so there is no example to
 amend.
+
+## Amendments
+
+### 2026-12-22: public API added since v0.1.0
+
+The v0.1.0 sketch in section 5 remains the base contract and `internal/probe`
+still compiles it. The M1 implementation added the surface below without changing
+a v0.1.0 identifier or signature.
+
+#### Typed commands, parsing, execution and cancellation
+
+`TypedCommand` declares a command with positional arguments (`Arg[T]`), typed
+named options (`Option[T]`), subcommands and a `Handler`. `OptionDef` and
+`ArgDef` let one tree hold options and arguments of different types. `Option[T]`
+exposes `Flag()` for its ADR 0001 projection and `Value(Values)` to read the
+parsed value; `Arg[T]` exposes `Value(Values)`; `Values.Provided` reports whether
+the invocation supplied a name. `TypedCommand.Command` projects the typed tree
+onto the v0.1.0 `Command` tree so validation, checking, completion and output
+share one declaration. `TypedCommand.Validate` and `TypedCommand.Lookup` mirror
+the tree operations.
+
+`Parse(root, argv, mode, authorized)` parses raw argv against a `Command` tree
+and returns a `Request`; `TypedCommand.Parse(argv, mode, authorized)` parses
+argv, applies defaults, converts typed values and returns an `Invocation`
+carrying the `Request`, the typed `Values` and the resolved handler. Both accept
+`--name=value`, `--name value`, bare boolean flags and the reserved authorization
+option below.
+
+`Run(ctx, root, argv, opts)` parses, checks, runs the handler and renders one
+`Result`. `RunOptions` carries the mode, caller authorization, output format and
+caller-supplied writers. The handler receives `ctx`; cancelling or expiring the
+context stops the wait for a handler even when the handler itself ignores the
+context, and a pre-cancelled context stops execution before any handler runs.
+Cancellation maps to `ExitFailure` through `ExitCodeFor`.
+
+Three additive `ProblemKind` values support positional arguments:
+`MissingArgument`, `InvalidArgument` and `UnexpectedArgument`. They are appended
+after `Unauthorized`, so the earlier numeric values do not move.
+
+#### Exit code helpers
+
+`ExitCodeFor` maps an error to the stable exit code: nil to `ExitOK`, usage
+problems and usage-class errors to `ExitUsage`, unauthorized problems and
+unauthorized-class errors to `ExitUnauthorized`, context cancellation to
+`ExitFailure`, and any other error to `ExitFailure`. `ErrorClass`
+(`ClassFailure`, `ClassUsage`, `ClassUnauthorized`, `ClassCancelled`),
+`CommandError`, `Problem.ExitCode` and `Problems.ExitCode` expose the same
+mapping to callers that wrap their own failures.
+
+#### Authorization and the reserved option
+
+`AuthorizeFlag` is the reserved option name `authorize`. `TypedCommand.Validate`
+refuses an option with that name. `Parse` and `TypedCommand.Parse` consume
+`--authorize` (including `--authorize=false`) and set `Request.Authorized`; it is
+stripped before checking and never reaches `Request.Values` or any problem.
+`RunOptions.Authorized` and the `authorized` argument grant the same
+authorization without argv.
+
+A destructive flag needs explicit authorization in every mode. `Check` requires
+it for a flag the invocation supplies with an active value, and also for a
+declared destructive flag whose `Default` is active (`"true"`, or a typed option
+such as `Option[bool]{Default: true, Destructive: true}`) even when the
+invocation omits it. An explicitly supplied boolean false, and a default that
+parses as false, are not active destructive actions and require no
+authorization.
+
+#### Rendered output
+
+`SchemaVersion` (1) names the output envelope version. `Format` (`FormatText`,
+`FormatJSON`), `ParseFormat` and `Format.String` select the format. `Envelope`,
+`OutputProblem` and `NewEnvelope` build the versioned JSON document.
+`RenderJSON`, `RenderText`, `RenderDiagnostics` and `Render` write to
+caller-supplied `io.Writer`s; diagnostics go to the stderr writer the caller
+passes. These functions never write to process stdout or stderr and never call
+`os.Exit`.
+
+#### Completion
+
+`Shell` (`ShellBash`, `ShellZsh`, `ShellFish`), `ParseShell` and `Shell.String`
+name a shell. `Complete` generates a deterministic completion script for a
+command tree and `WriteCompletion` writes it to a caller-supplied writer.
+
+#### Conformance package
+
+`github.com/concertalis/console/conformance` provides reusable checks for an
+application built on console: `Invocation`, `Run`, `DecodeEnvelope`,
+`VerifyTree`, `VerifyJSONInvocation`, `RequireExit`, `RequireTree` and
+`RequireJSONInvocation`. `Run` captures streams into buffers rather than using
+process streams, so the helpers work in tests and CI without process state.
+
+#### Descriptor package
+
+`github.com/concertalis/console/descriptor` exports a declared command tree to
+the intelligence graph and adds `contracts v0.1.0` as a dependency of that
+subpackage. The root package still uses only the standard library. The package
+surface is `SchemaVersion`, `NodeKind` (`NodeHandler` = `"handler"`, `NodeDTO` =
+`"DTO"`), `EdgeKind` (`EdgeAccepts` = `"accepts"`), `Confidence` (`Declared` =
+`"declared"`), `Node`, `Edge`, `Graph`, `Declaration`, `Request`, `Export` and
+the errors `ErrNoDeclarations`, `ErrMissingPackage`, `ErrMissingSpan` and
+`ErrInvalid`.
+
+The mapping settles section 8 and overrides the task wording that spoke of
+`command` nodes:
+
+- Each declared command path, including the root and every subcommand path,
+  becomes one `handler` node. Its name is the command path, such as
+  `app db migrate`.
+- The vocabulary has no `flag` or `option` kind. Each flag becomes one `DTO`
+  node, the closest existing kind for an input shape, named `--<flag>`, and the
+  handler points to it with an `accepts` edge.
+- Node IDs are kind-prefixed strings per container ADR 0003 section 4 and
+  intelligence ADR 0001, not `contracts.QualifiedID`:
+  `handler:<package>:<command path>` and
+  `dto:<package>:<command path> --<flag>`. The package qualifies the subject so
+  two packages can declare commands with the same path.
+- Every declaration carries its package, a non-zero valid source span and its
+  module version. Every node carries that schema version, source span, module
+  version and the request revision. Every `accepts` edge carries `declared`
+  confidence and `file:line` evidence naming the command path and flag.
+- Nodes sort by ID and edges by `from`, `kind`, then `to`, and no map is encoded,
+  so marshalling the same request twice gives identical bytes. A missing
+  package, missing or invalid span, invalid command tree and duplicate node ID
+  are errors, and `Export` returns a zero graph on error.
+
+`contracts` is published, so section 7's note that there is no `require` line
+applies to v0.1.0 only; the module now requires `contracts v0.1.0` with no
+`replace` directive.
