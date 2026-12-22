@@ -6,6 +6,13 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Typed command definitions (`TypedCommand`, `Option[T]`, `Arg[T]`), argv parsing
+  into `Request`, context-aware `Run`, and stable error-class exit code mapping
+  (`ExitCodeFor`, `CommandError`, `ErrorClass`). The ADR 0001 surface stays
+  unchanged and `internal/probe` still compiles it.
+
 ## [0.1.0] - 2026-12-03
 
 ### Added
